@@ -2,42 +2,45 @@
 
 [![CI](https://github.com/CuevazaArt/Oteador/actions/workflows/ci.yml/badge.svg)](https://github.com/CuevazaArt/Oteador/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
+![Typer](https://img.shields.io/badge/CLI-Typer-009688)
+![Polars](https://img.shields.io/badge/data-Polars%20%2B%20Parquet-CD792C)
+![Status](https://img.shields.io/badge/status-pre--alpha%20research%20tool-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Supervisor de histogramas para trading adaptativo en Binance Spot.
+**Histogram supervisor for adaptive trading research on Binance Spot.**
 
-`oteador` asigna un proceso *scout* por símbolo de exchange. El scout caracteriza
-la distribución empírica de `(close − MA) / MA` sobre datos históricos
-(descargados en bloque desde [data.binance.vision](https://data.binance.vision)),
-identifica el régimen de oscilación del símbolo y, en la fase de tiempo real,
-operará reversión a la media usando los percentiles vivos de esa distribución
-como umbrales de entrada y salida.
+🇪🇸 **Resumen:** herramienta de investigación en Python que caracteriza cómo oscila el precio de un símbolo de Binance (espectro de potencia e histograma de `(close − MA) / MA`) a partir de datos históricos públicos. Pre-alpha; no envía órdenes.
 
-## Estado
+## What it is
 
-**Pre-alpha.** Lo que ya funciona:
+`oteador` is designed to run one *scout* process per exchange symbol. Today the scout characterizes the empirical distribution of `(close − MA) / MA` over historical data (bulk-downloaded from [data.binance.vision](https://data.binance.vision)) and identifies the symbol's oscillation regime. The long-term idea is to use the live percentiles of that distribution as entry and exit thresholds for a mean-reversion strategy, which is **planned, not implemented**.
 
-- ✅ Esqueleto del paquete (`src/oteador`) instalable con `pip install -e .`.
-- ✅ Descargador bulk de Binance Vision (klines mensuales) con caché y
-  verificación SHA-256.
-- ✅ Media móvil simple + residuo `close − MA`.
-- ✅ Caracterizador espectral (PSD vía Welch) con periodo dominante y top-k modos.
-- ✅ Histograma offline del ratio: media, std, skew, curtosis y percentiles.
-- ✅ CLI `oteador characterize SYMBOL`.
-- ✅ CI en GitHub Actions: `ruff` + `ruff format` + `mypy --strict` + `pytest`
-  sobre Python 3.11 y 3.12.
+## Project status
 
-Próximas iteraciones:
+**Pre-alpha, research tool.** It only reads public historical data; it does not place orders or use API keys. What works today:
 
-- 🔜 Detector de régimen (Hurst / ADX) para distinguir oscilación vs tendencia.
-- 🔜 Barrido Optuna sobre `(timeframe, ma_window)` con walk-forward.
-- 🔜 Cliente WebSocket de Binance + estimador online del histograma (t-digest).
-- 🔜 Máquina de estados de ejecución: `FLAT → BUY_PENDING → LONG → SELL_PENDING
-  → FLAT`, política limit-then-market, capa de riesgo, paper-trading en testnet.
+- ✅ Installable package skeleton (`src/oteador`, `pip install -e .`).
+- ✅ Bulk Binance Vision downloader (monthly klines) with cache and SHA-256 verification.
+- ✅ Simple moving average and `close − MA` residual.
+- ✅ Spectral characterizer (Welch PSD) with dominant period and top-k modes.
+- ✅ Offline ratio histogram: mean, std, skew, kurtosis and percentiles.
+- ✅ CLI: `oteador characterize SYMBOL`.
+- ✅ GitHub Actions CI: `ruff`, `ruff format`, `mypy --strict` and `pytest` on Python 3.11 and 3.12.
 
-## Quickstart
+Planned next:
 
-Requiere Python 3.11+.
+- 🔜 Regime detector (Hurst / ADX) to tell oscillation from trend.
+- 🔜 Optuna sweep over `(timeframe, ma_window)` with walk-forward validation.
+- 🔜 Binance WebSocket client and online histogram estimator (t-digest).
+- 🔜 Execution state machine (`FLAT → BUY_PENDING → LONG → SELL_PENDING → FLAT`), limit-then-market policy, risk layer and paper trading on testnet.
+
+## Tech stack
+
+Python 3.11+ · Typer (CLI) · Polars · NumPy · SciPy (Welch PSD) · Parquet output · pytest · ruff · mypy (strict) · GitHub Actions.
+
+## Quick start
+
+Requires Python 3.11+.
 
 ```bash
 python -m venv .venv
@@ -46,11 +49,11 @@ python -m venv .venv
 
 pip install -e ".[dev]"
 
-# Caracteriza 3 meses de BTCUSDT en 1m con MA(6) → descarga + reporta + parquet
+# Characterize 3 months of BTCUSDT at 1m with MA(6): downloads, reports and writes a parquet file
 oteador characterize BTCUSDT --interval 1m --months 3 --ma 6
 ```
 
-Salida típica:
+Typical output (Spanish labels, as printed by the tool):
 
 ```
 === BTCUSDT @ 1m (3 meses) ===
@@ -73,10 +76,9 @@ Histograma del ratio (close - MA) / MA:
     p 99.0 = +0.002716
 ```
 
-El parquet de salida (`data/characterization/<SYMBOL>-<interval>-ma<window>.parquet`)
-incluye OHLCV + `sma_<window>`, `residual` y `ratio` para análisis posterior.
+The output parquet (`data/characterization/<SYMBOL>-<interval>-ma<window>.parquet`) contains OHLCV plus `sma_<window>`, `residual` and `ratio` for further analysis. The figures above are descriptive statistics of historical prices, not a trading result.
 
-## Desarrollo
+## Development
 
 ```bash
 pytest
@@ -85,20 +87,20 @@ ruff format --check src tests
 mypy src
 ```
 
-Estructura:
+Layout:
 
 ```
 src/oteador/
 ├── cli.py                          # Typer CLI: version, characterize
-├── data/vision.py                  # Descargador Binance Vision
+├── data/vision.py                  # Binance Vision downloader
 ├── features/
 │   ├── moving_average.py           # sma, residual, price_ma_ratio
-│   └── histogram.py                # RatioHistogram (percentiles offline)
+│   └── histogram.py                # RatioHistogram (offline percentiles)
 └── studies/
-    ├── spectral.py                 # PSD Welch, periodo dominante, top-k modos
-    └── characterization.py         # Orquestación + reporte
+    ├── spectral.py                 # Welch PSD, dominant period, top-k modes
+    └── characterization.py         # Orchestration + report
 ```
 
-## Licencia
+## License
 
 MIT.
